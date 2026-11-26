@@ -1,0 +1,13 @@
+{
+  "name": "products-api",
+  "version": "1.0.0",
+  "description": "Products API - Node.js + SQLite (node:sqlite integrado)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {}
+}
