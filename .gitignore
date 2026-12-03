@@ -1,3 +1,10 @@
 *.db
 node_modules/
 target/
+.env*
+*.pem
+*.key
+.aws/
+__pycache__/
+dependency-reduced-pom.xml
+.demo*
