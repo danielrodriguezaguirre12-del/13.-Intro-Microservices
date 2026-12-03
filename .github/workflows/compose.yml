@@ -1,0 +1,71 @@
+name: Validar Compose y persistencia
+on:
+  push:
+    branches: [integrador-ecs]
+    paths:
+      - '.github/workflows/compose.yml'
+      - '*-api/**'
+      - 'docker-compose.yml'
+      - 'verify.py'
+permissions:
+  contents: read
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker compose build
+      - name: Preparar la grabación de terminal
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xterm xvfb ffmpeg fonts-dejavu-core
+      - name: Ejecutar Compose y probar las cuatro APIs en pantalla
+        run: |
+          cat > "$RUNNER_TEMP/prueba.sh" <<'SH'
+          #!/bin/bash
+          set -eo pipefail
+          exec > >(tee "$RUNNER_TEMP/resultado.log") 2>&1
+          export COMPOSE_ANSI=never COMPOSE_PROGRESS=plain
+          echo 'UIDE  |  Daniel Rodríguez  |  Docker Compose en GitHub Actions'
+          echo '$ docker compose up -d'
+          docker compose up -d
+          sleep 3
+          echo '$ docker compose ps'
+          docker compose ps --format 'table {{.Service}}\t{{.Status}}\t{{.Ports}}'
+          sleep 4
+          echo '$ python3 verify.py --recreate'
+          python3 -u verify.py --recreate 2>&1 | while IFS= read -r line; do
+            printf '%s\n' "$line"
+            sleep 0.7
+          done
+          echo '$ docker compose ps'
+          docker compose ps --format 'table {{.Service}}\t{{.Status}}\t{{.Ports}}'
+          echo 'Fin de prueba de persistencia con SQLite'
+          touch "$RUNNER_TEMP/passed"
+          sleep 5
+          SH
+          export DISPLAY=:99
+          Xvfb :99 -screen 0 1600x900x24 -nolisten tcp &
+          sleep 2
+          ffmpeg -nostdin -loglevel error -f x11grab -framerate 10 -video_size 1600x900 -i :99 -c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p "$RUNNER_TEMP/Compose.mp4" &
+          recorder=$!
+          sleep 1
+          xterm -geometry 145x39+0+0 -fa 'DejaVu Sans Mono' -fs 13 -bg '#0b1424' -fg '#c6f7ec' -e bash "$RUNNER_TEMP/prueba.sh"
+          kill -INT "$recorder"
+          wait "$recorder" || true
+          cat "$RUNNER_TEMP/resultado.log"
+          test -f "$RUNNER_TEMP/passed"
+          ffprobe -v error -show_entries format=duration "$RUNNER_TEMP/Compose.mp4"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Compose-SQLite
+          path: |
+            ${{ runner.temp }}/Compose.mp4
+            ${{ runner.temp }}/resultado.log
+          retention-days: 7
+      - if: always()
+        run: docker compose logs --tail 12
+      - if: always()
+        run: docker compose down -v
